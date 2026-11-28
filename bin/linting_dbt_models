@@ -1,7 +1,7 @@
 #!/bin/bash
 #
-# linting_dbt_models — list the .sql files you have changed but not yet
-# committed, space separated and ready to hand to a linter.
+# linting_dbt_models — list the .sql files under models/ that are staged,
+# unstaged or untracked, space separated and ready to hand to a linter.
 #
 #   linting_dbt_models
 #   sqlfluff lint $(linting_dbt_models)
@@ -16,18 +16,21 @@ PROGRAM_NAME="linting_dbt_models"
 VERSION="1.0.0"
 
 linting_dbt_models() {
-    git diff --name-only | grep '\.sql$' | sort | tr '\n' ' ' && echo
+    # staged + unstaged (minus deletions), plus untracked; all repo-root relative
+    { git diff --name-only --diff-filter=d HEAD; git ls-files --others --exclude-standard --full-name -- :/; } \
+        | grep '^models/.*\.sql$' | sort -u | tr '\n' ' ' && echo
 }
 
 usage() {
     cat <<EOF
-$PROGRAM_NAME $VERSION — uncommitted .sql files, ready for a linter
+$PROGRAM_NAME $VERSION — uncommitted models/ .sql files, ready for a linter
 
 Usage:
   $PROGRAM_NAME
 
-Lists every .sql file reported by \`git diff --name-only\` as a repo-relative
-path, sorted, on one space-separated line.
+Lists every staged, unstaged and untracked .sql file under models/ (deleted
+files skipped) as a repo-relative path, sorted and unique, on one
+space-separated line.
 
 Options:
   -h, --help     Show this help.

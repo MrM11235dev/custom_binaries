@@ -1,8 +1,10 @@
 #!/bin/bash
 #
 # custom_dbt_run — turn dbt model paths into bare model names, space separated
-# and ready to paste into a dbt selector.
+# and ready to paste into a dbt selector. With no paths, it uses every staged,
+# unstaged and untracked .sql file under models/.
 #
+#   custom_dbt_run
 #   custom_dbt_run models/marts/orders.sql
 #   dbt run --select $(custom_dbt_run models/marts/orders.sql models/customers.sql)
 #
@@ -10,15 +12,21 @@
 #   - as a command, when this file is on your PATH
 #   - as a shell function, by sourcing this file from ~/.zshrc or ~/.bashrc
 #
-# Requires bash 3.2 or newer (or zsh, when sourced).
+# Requires git (for the no-argument mode), and bash 3.2 or newer (or zsh, when sourced).
 
 PROGRAM_NAME="custom_dbt_run"
-VERSION="1.1.0"
+VERSION="1.2.0"
 
 custom_dbt_run() {
     if [ "$#" -eq 0 ]; then
-        echo "Usage: custom_dbt_run <model_path> [model_path ...]" >&2
-        return 1
+        # staged + unstaged (minus deletions), plus untracked; all repo-root relative
+        set -- $({ git diff --name-only --diff-filter=d HEAD; git ls-files --others --exclude-standard --full-name -- :/; } \
+            | grep '^models/.*\.sql$' | sort -u)
+        # fail loudly: an empty `dbt run --select` would be a mistake
+        if [ "$#" -eq 0 ]; then
+            echo "custom_dbt_run: no staged, unstaged or untracked .sql files under models/" >&2
+            return 1
+        fi
     fi
     local path name out=""
     for path in "$@"; do
@@ -34,16 +42,25 @@ usage() {
 $PROGRAM_NAME $VERSION — dbt model paths to model names
 
 Usage:
+  $PROGRAM_NAME
   $PROGRAM_NAME MODEL_PATH [MODEL_PATH ...]
 
 Strips the directory and the extension from each path and prints the names on
 one space-separated line, in the order given.
+
+With no paths, it uses every staged, unstaged and untracked .sql file under
+models/ (deleted files skipped), sorted and unique. It exits 1 if there are none.
 
 Options:
   -h, --help     Show this help.
   -V, --version  Show the version.
 
 Examples:
+  $PROGRAM_NAME
+    customers orders
+
+  dbt run --select \$($PROGRAM_NAME)
+
   $PROGRAM_NAME models/marts/orders.sql
     orders
 
@@ -59,7 +76,6 @@ if [ -n "${BASH_SOURCE+x}" ] && [ "${BASH_SOURCE[0]}" = "$0" ]; then
     case "${1:-}" in
         -h|--help) usage ;;
         -V|--version) printf '%s %s\n' "$PROGRAM_NAME" "$VERSION" ;;
-        '') usage >&2; exit 1 ;;
         *) custom_dbt_run "$@" ;;
     esac
 fi
