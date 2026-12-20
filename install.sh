@@ -1,67 +1,41 @@
 #!/bin/bash
 
-set -eu
+set -euo pipefail
 
-REPO="${REPO:-MrM11235dev/custom_binaries}"
-# -----------------------------------------------------------------------------
-BRANCH="${BRANCH:-main}"
-HOST="${HOST:-github}"
+base_url="https://raw.githubusercontent.com/MrM11235dev/custom_binaries/main/bin"
+# Preset BINS (e.g. BINS="aes_crypt") installs only those.
 BINS="${BINS:-workspace-create aes_crypt custom_dbt_run linting_dbt_models}"
-
-if [ -z "${BASE_URL:-}" ]; then
-	case "$REPO" in
-		OWNER/*)
-			printf 'install: REPO is still set to the placeholder "%s".\n' "$REPO" >&2
-			printf '         Edit install.sh, or run: REPO=you/custom_binaries bash install.sh\n' >&2
-			exit 1
-			;;
-	esac
-
-	case "$HOST" in
-		github) BASE_URL="https://raw.githubusercontent.com/$REPO/$BRANCH" ;;
-		gitlab) BASE_URL="https://gitlab.com/$REPO/-/raw/$BRANCH" ;;
-		*) printf 'install: unknown HOST "%s" (expected github or gitlab)\n' "$HOST" >&2; exit 1 ;;
-	esac
-fi
-BASE_URL="${BASE_URL%/}"
-
-[ -n "${HOME:-}" ] || { printf 'install: HOME is not set\n' >&2; exit 1; }
 target_dir="$HOME/.local/bin"
 
 mkdir -p "$target_dir"
 
 for bin_name in $BINS; do
-	src_url="$BASE_URL/bin/$bin_name"
-
-	# Stage inside the target directory so the final move is an atomic rename on
-	# the same filesystem, and so nothing is written outside the home directory.
+	# Stage in the target dir so the final mv is an atomic rename on the same filesystem.
 	tmp=$(mktemp "$target_dir/.$bin_name.XXXXXX")
-	trap 'rm -f "$tmp"' EXIT INT TERM
+	trap 'rm -f "$tmp"' EXIT
 
-	printf 'Downloading %s...\n' "$src_url"
-	if ! curl -fsSL "$src_url" -o "$tmp"; then
-		printf 'install: download of %s failed (check REPO/BRANCH and that the repo is public)\n' "$bin_name" >&2
-		exit 1
-	fi
+	echo "Downloading $bin_name..."
+	curl -fsSL "$base_url/$bin_name" -o "$tmp"
 
 	# Make sure we fetched a script and not an HTML error page.
 	if ! head -n 1 "$tmp" | grep -q '^#!'; then
-		printf 'install: downloaded %s is not a script — aborting\n' "$bin_name" >&2
+		echo "install: downloaded $bin_name is not a script, aborting" >&2
 		exit 1
 	fi
 
 	chmod 755 "$tmp"
 	mv "$tmp" "$target_dir/$bin_name"
-	trap - EXIT INT TERM
-
-	printf 'Installed %s to %s\n' "$bin_name" "$target_dir/$bin_name"
+	echo "Installed $bin_name to $target_dir/$bin_name"
 done
+trap - EXIT
 
 case ":$PATH:" in
 	*":$target_dir:"*) ;;
 	*)
-		printf '\n%s is not on your PATH. Add it with:\n\n' "$target_dir"
-		printf '  echo '\''export PATH="%s:$PATH"'\'' >> ~/.zshrc && exec zsh\n\n' "$target_dir"
+		echo ""
+		echo "$target_dir is not on your PATH. Add it with:"
+		echo "  echo 'export PATH=\"$target_dir:\$PATH\"' >> ~/.zshrc && exec zsh"
+		echo ""
 		;;
 esac
 
