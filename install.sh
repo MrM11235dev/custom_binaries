@@ -1,8 +1,8 @@
-#!/bin/sh
+#!/bin/bash
 
 set -eu
 
-REPO="${REPO:-MrM11235dev/custom-tools}"
+REPO="${REPO:-MrM11235dev/custom_binaries}"
 # -----------------------------------------------------------------------------
 BRANCH="${BRANCH:-main}"
 HOST="${HOST:-github}"
@@ -12,7 +12,7 @@ if [ -z "${BASE_URL:-}" ]; then
 	case "$REPO" in
 		OWNER/*)
 			printf 'install: REPO is still set to the placeholder "%s".\n' "$REPO" >&2
-			printf '         Edit install.sh, or run: REPO=you/custom-tools sh install.sh\n' >&2
+			printf '         Edit install.sh, or run: REPO=you/custom_binaries bash install.sh\n' >&2
 			exit 1
 			;;
 	esac
